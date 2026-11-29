@@ -7,7 +7,7 @@ It is a working app, not a pile of config: sign up, sign in, keep notes that onl
 ## Start a project
 
 1. **Use this template** on GitHub (or `gh repo create my-project --template jhenso/tanstack-cloudflare-starter --private --clone`).
-2. In the new repo: `pnpm install`, then `pnpm starter:init --name my-project --title "My Project"`. It renames the placeholders everywhere (package, Worker names, database and role, page title), points `pnpm starter:drift` at this template and removes the template's own sync workflow. Commit the result.
+2. In the new repo: `pnpm install`, then `pnpm starter:init --name my-project --title "My Project"`. It renames the placeholders everywhere (package, Worker names, database and role, page title), and points `pnpm starter:drift` at this template. Commit the result.
 3. Run it locally: `docs/local-setup.md` (about five minutes with Postgres installed).
 4. Put it online: `docs/go-live.md` (Cloudflare, Neon, Hyperdrive, Access, Sentry, GitHub environments). Staging answers on a free `workers.dev` address behind Cloudflare Access until you buy a domain.
 5. Edit the first paragraph of `AGENTS.md` to say what the product is.
@@ -33,7 +33,7 @@ It is a working app, not a pile of config: sign up, sign in, keep notes that onl
 
 ## Staying current
 
-The conventions here are kept in step with the production app they come from: a weekly workflow lists the upstream commits that touched the files carrying them and keeps one issue open with that checklist; each is ported in a reviewed PR. Projects made from the template follow the template the same way with `pnpm starter:drift`. See `docs/staying-current.md`.
+Templates have no link back, so projects made from this one follow it with `pnpm starter:drift`: it lists the template's commits that touched the files carrying the conventions since the project last caught up. See `docs/staying-current.md`.
 
 ## License
 

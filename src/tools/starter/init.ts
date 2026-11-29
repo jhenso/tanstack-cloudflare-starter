@@ -2,10 +2,10 @@
 // starter your project. Run it once, right after "Use this template".
 // Deterministic: it renames the placeholders everywhere (package, Worker
 // names, database and role, page title), points .starter.json at the
-// starter so `pnpm starter:drift` follows it, and removes the starter's own
-// sync workflow. Commit the result as one commit.
+// starter so `pnpm starter:drift` follows it. Commit the result as one
+// commit.
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { renameAll } from "./rename";
 
 const arg = (name: string) => {
@@ -42,7 +42,6 @@ const cfg = JSON.parse(readFileSync(".starter.json", "utf8"));
 cfg.upstream = "jhenso/tanstack-cloudflare-starter";
 cfg.syncedTo = starterSha;
 writeFileSync(".starter.json", `${JSON.stringify(cfg, null, "\t")}\n`);
-rmSync(".github/workflows/starter-drift.yml", { force: true });
 
 console.log(`✓ Renamed to ${name} ("${title}") in ${changed} files.`);
 console.log("Next: docs/local-setup.md, then commit everything as one commit.");

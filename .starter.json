@@ -1,5 +1,5 @@
 {
-	"$comment": "Where this repo's conventions come from, for `pnpm starter:drift` (docs/staying-current.md). `pnpm starter:init` points a new project at this starter. The starter itself leaves both empty and sets the UPSTREAM_REPO and UPSTREAM_SYNCED_TO repository variables instead.",
+	"$comment": "Where this repo's conventions come from, for `pnpm starter:drift` (docs/staying-current.md). Empty in the template itself; `pnpm starter:init` points a new project at this starter.",
 	"upstream": "",
 	"syncedTo": "",
 	"watch": [

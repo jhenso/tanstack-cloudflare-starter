@@ -3,22 +3,14 @@
 // each upstream commit with the watched files it touched; porting is a
 // reviewed step (docs/staying-current.md). Needs `gh` signed in with read
 // access to the upstream repo. `--markdown` prints an issue body.
-// The UPSTREAM_REPO and UPSTREAM_SYNCED_TO env vars (repository variables in
-// the starter's own workflow) win over .starter.json, so a private upstream
-// never has to be named in a public repo.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 type StarterFile = { upstream: string; syncedTo: string; watch: string[] };
-const file = JSON.parse(readFileSync(".starter.json", "utf8")) as StarterFile;
-const cfg: StarterFile = {
-	...file,
-	upstream: process.env.UPSTREAM_REPO || file.upstream,
-	syncedTo: process.env.UPSTREAM_SYNCED_TO || file.syncedTo,
-};
+const cfg = JSON.parse(readFileSync(".starter.json", "utf8")) as StarterFile;
 if (!cfg.upstream || !cfg.syncedTo) {
 	console.log(
-		"Up to date (not checked): set upstream and syncedTo in .starter.json, or UPSTREAM_REPO and UPSTREAM_SYNCED_TO.",
+		"No upstream in .starter.json yet: `pnpm starter:init` sets it to this template.",
 	);
 	process.exit(0);
 }
