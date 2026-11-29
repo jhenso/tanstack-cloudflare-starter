@@ -1,0 +1,31 @@
+{
+	"$comment": "Where this repo's conventions come from, for `pnpm starter:drift` (docs/staying-current.md). `pnpm starter:init` points a new project at this starter. The starter itself leaves both empty and sets the UPSTREAM_REPO and UPSTREAM_SYNCED_TO repository variables instead.",
+	"upstream": "",
+	"syncedTo": "",
+	"watch": [
+		"AGENTS.md",
+		"biome.json",
+		"tsconfig.json",
+		"knip.jsonc",
+		"pnpm-workspace.yaml",
+		"wrangler.jsonc",
+		".github/workflows/ci.yml",
+		".github/workflows/deploy.yml",
+		".github/actions/setup/action.yml",
+		".github/dependabot.yml",
+		"docs/ai-prompts.md",
+		"docs/decisions/README.md",
+		"docs/migrations.md",
+		"docs/go-live.md",
+		"src/lib/app-error.ts",
+		"src/server/api/errors.ts",
+		"src/server/core/signed-token.ts",
+		"src/server/db/client.ts",
+		"src/server/db/app-role.ts",
+		"src/server/ai/tasks.ts",
+		"src/server/ai/providers.ts",
+		"src/server/observability/index.ts",
+		"src/server/observability/sentry.ts",
+		"drizzle/0001_rls.sql"
+	]
+}

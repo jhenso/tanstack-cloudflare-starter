@@ -1,0 +1,55 @@
+name: Starter drift
+
+# The starter's own sync (docs/staying-current.md): every Monday, list the
+# upstream commits since .starter.json's syncedTo that touched a watched file,
+# and keep one open issue with that checklist. Porting stays a reviewed PR.
+# The upstream repo is named only in repository variables, never in the
+# code: UPSTREAM_REPO (owner/name) and UPSTREAM_SYNCED_TO (the upstream commit
+# last ported). A private upstream also needs the UPSTREAM_READ_TOKEN secret:
+# a fine-grained token with Contents: read on it. With UPSTREAM_REPO unset
+# the job is skipped. `pnpm starter:init` removes this workflow from
+# projects made from the template.
+
+on:
+  schedule:
+    - cron: "23 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  drift:
+    if: ${{ vars.UPSTREAM_REPO != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: List upstream changes
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_READ_TOKEN }}
+          UPSTREAM_REPO: ${{ vars.UPSTREAM_REPO }}
+          UPSTREAM_SYNCED_TO: ${{ vars.UPSTREAM_SYNCED_TO }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::Set the UPSTREAM_READ_TOKEN secret to check for upstream changes."
+            echo "Up to date (not checked)." > drift.md
+            exit 0
+          fi
+          pnpm --silent starter:drift --markdown > drift.md
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if grep -q "^Up to date" drift.md; then echo "Up to date."; exit 0; fi
+          number=$(gh issue list --label starter-drift --state open --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file drift.md
+          else
+            gh label create starter-drift --color BFD4F2 2>/dev/null || true
+            gh issue create --title "Upstream conventions changed" --label starter-drift --body-file drift.md
+          fi

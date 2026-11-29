@@ -1,0 +1,17 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+	// Entry points knip cannot find from imports alone. Anything else it
+	// reports is unused: delete it rather than adding an ignore here. A file
+	// used without an import (served by path, copied) goes here with a comment.
+	"entry": [
+		"src/routes/**/*.{ts,tsx}",
+		"src/tools/**/*.ts",
+		"src/server/db/{app-role,check-cli,seed}.ts",
+		".storybook/*.{ts,tsx}"
+	],
+	"project": ["src/**/*.{ts,tsx,css}", ".storybook/*.{ts,tsx}"],
+	"ignoreDependencies": [
+		// Loaded by project.inlang/settings.json, not imported.
+		"@inlang/plugin-message-format"
+	]
+}

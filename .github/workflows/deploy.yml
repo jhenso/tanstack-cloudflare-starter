@@ -1,0 +1,138 @@
+name: Deploy
+
+# Staging deploys on every push to main once CI passes and the DEPLOY_STAGING
+# repository variable is "true" (so main stays green until staging exists).
+# Production deploys when someone runs this workflow by hand from main and
+# picks "production"; whoever starts it is the approval, and the production
+# GitHub environment can require a reviewer too. Setup: docs/go-live.md.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.environment || 'staging' }}
+    # Only CI runs on a push to main in this repository deploy (a fork PR
+    # whose branch is named main must not reach the secrets), and a by-hand
+    # production deploy only from main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+       (inputs.environment != 'production' || github.ref == 'refs/heads/main')) ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       vars.DEPLOY_STAGING == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment || 'staging' }}
+    env:
+      TARGET: ${{ inputs.environment || 'staging' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: ./.github/actions/setup
+
+      - name: Build id
+        run: echo "APP_BUILD_ID=$(git rev-parse --short=7 HEAD)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+
+      # Fail early, before migrating, while this environment's Hyperdrive id
+      # is still the placeholder (docs/go-live.md, step 3).
+      - name: Check Hyperdrive id
+        run: |
+          placeholder=REPLACE_WITH_HYPERDRIVE_ID
+          [ "$TARGET" = staging ] && placeholder=REPLACE_WITH_STAGING_HYPERDRIVE_ID
+          if grep -q "$placeholder" wrangler.jsonc; then
+            echo "::error::Set env.$TARGET.hyperdrive[0].id in wrangler.jsonc (docs/go-live.md, step 3)"
+            exit 1
+          fi
+
+      # Hyperdrive's query cache serves reads up to a minute old, which can make
+      # sign-in read a password from before a reset. Refuse to deploy until it is off
+      # (D-20261129-hyperdrive-caching-off).
+      - name: Check Hyperdrive caching is off
+        run: |
+          id=$(node -e "console.log(require('wrangler').unstable_readConfig({ config: 'wrangler.jsonc', env: process.env.TARGET }).hyperdrive[0].id)")
+          pnpm exec wrangler hyperdrive get "$id" > hyperdrive.out
+          disabled=$(node -e "const t = require('fs').readFileSync('hyperdrive.out', 'utf8'); console.log(JSON.parse(t.slice(t.indexOf('{'))).caching?.disabled === true)")
+          rm hyperdrive.out
+          if [ "$disabled" != true ]; then
+            echo "::error::Query caching is on for $TARGET's Hyperdrive. Run: pnpm exec wrangler hyperdrive update $id --caching-disabled true"
+            exit 1
+          fi
+
+      # Migrations run as the owner role, before the new code goes out.
+      - name: Migrate
+        env:
+          DATABASE_OWNER_URL: ${{ secrets.DATABASE_OWNER_URL }}
+        run: pnpm db:migrate
+
+      # Fails if the app role could bypass row-level security
+      # (D-20261129-org-scoped-rls).
+      - name: Check app role
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_APP_URL }}
+        run: pnpm db:check
+
+      - name: Build
+        env:
+          CLOUDFLARE_ENV: ${{ env.TARGET }}
+        run: pnpm run build
+
+      # Stack traces in Sentry point at the source (D-20261129-scrubbed-sentry).
+      # Skipped until the environment has the SENTRY_AUTH_TOKEN secret and the
+      # SENTRY_ORG / SENTRY_PROJECT variables.
+      - name: Upload source maps to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "Sentry upload not set up for this environment; skipped."
+            exit 0
+          fi
+          pnpm dlx @sentry/cli@3.8.2 sourcemaps inject dist/server
+          pnpm dlx @sentry/cli@3.8.2 sourcemaps upload dist/server
+
+      - name: Deploy
+        run: pnpm exec wrangler deploy
+
+      # The new build answers. On a workers.dev address behind Access this
+      # needs ACCESS_CLIENT_ID / ACCESS_CLIENT_SECRET (a service token);
+      # without them the check is skipped.
+      - name: Health check
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          ACCESS_CLIENT_ID: ${{ secrets.ACCESS_CLIENT_ID }}
+          ACCESS_CLIENT_SECRET: ${{ secrets.ACCESS_CLIENT_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ]; then echo "Set the SITE_URL environment variable to check the deploy."; exit 0; fi
+          for i in 1 2 3 4 5; do
+            body=$(curl -fsS -H "CF-Access-Client-Id: $ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $ACCESS_CLIENT_SECRET" "$SITE_URL/api/v1/health" || true)
+            if echo "$body" | grep -q "\"build\":\"$APP_BUILD_ID\""; then echo "Live: $APP_BUILD_ID"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$SITE_URL is not serving build $APP_BUILD_ID"
+          exit 1

@@ -1,0 +1,49 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "myapp",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": ["nodejs_compat", "enable_request_signal"],
+	"main": "src/server.ts",
+	// Local dev only. Staging and production set their own (below).
+	"workers_dev": false,
+	"preview_urls": false,
+	// Workers Logs and traces. Query strings are redacted; app logs go through
+	// src/server/observability/index.ts, which only writes ids and counts.
+	"observability": {
+		"enabled": true,
+		"redact_query_string": true,
+		"logs": { "enabled": true, "invocation_logs": true },
+		"traces": { "enabled": true, "head_sampling_rate": 0.1 }
+	},
+	// Run requests next to the database instead of next to the visitor: a page
+	// makes several sequential queries, each a round trip. Match your Neon region.
+	"placement": { "region": "aws:us-east-1" },
+	// Bindings are not inherited, so each environment repeats them with its
+	// own names and Hyperdrive (docs/go-live.md).
+	"env": {
+		"staging": {
+			"name": "myapp-staging",
+			// Until you own a domain, staging answers on
+			// myapp-staging.<account>.workers.dev, behind Cloudflare Access
+			// (docs/go-live.md, step 4). Once it has a custom domain, add
+			// "routes" and set workers_dev to false (D-20261129-workers-dev-until-a-domain).
+			"workers_dev": true,
+			"preview_urls": false,
+			"vars": { "SENTRY_ENVIRONMENT": "staging" },
+			// Must connect as the non-owner app role so row-level security
+			// applies, with query caching off. Replace after `wrangler hyperdrive create`.
+			"hyperdrive": [
+				{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_STAGING_HYPERDRIVE_ID" }
+			]
+		},
+		"production": {
+			"name": "myapp-production",
+			"workers_dev": true,
+			"preview_urls": false,
+			"vars": { "SENTRY_ENVIRONMENT": "production" },
+			"hyperdrive": [
+				{ "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }
+			]
+		}
+	}
+}

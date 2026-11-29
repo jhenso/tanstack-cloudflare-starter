@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    # Families released together, often with exact pins on each other: bumped
+    # one at a time they install two copies or fail CI. Dependabot puts a
+    # package in the first group that matches it.
+    groups:
+      # @ai-sdk/react pins an exact `ai` (D-20261129-ai-routing-table).
+      ai-sdk:
+        patterns: ["ai", "@ai-sdk/*"]
+      better-auth:
+        patterns: ["better-auth", "@better-auth/*"]
+      tanstack:
+        patterns: ["@tanstack/*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      vite:
+        patterns: ["vite", "vitest", "@vitejs/*"]
+      cloudflare:
+        patterns: ["wrangler", "@cloudflare/*"]
+      tailwind:
+        patterns: ["tailwindcss", "@tailwindcss/*"]
+      drizzle:
+        patterns: ["drizzle-orm", "drizzle-kit"]
+      hono:
+        patterns: ["hono", "@hono/*"]
+      storybook:
+        patterns: ["storybook", "@storybook/*"]
+      paraglide:
+        patterns: ["@inlang/*"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

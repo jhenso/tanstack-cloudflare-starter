@@ -1,0 +1,148 @@
+name: CI
+
+# One job runs every check in turn: Actions bills each job rounded up to a
+# whole minute and every job pays ~25 s of checkout and setup. The quick
+# static checks (Biome, Typecheck, Dead code) all run so one run shows every
+# lint and type error; after them the job stops at the first failure, cheaper
+# checks before slower ones. Storybook accessibility is a second job beside
+# it, run only when the design system changes.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    # The one check branch protection requires; keep the name.
+    name: Lint, typecheck, test, build
+    # GitHub's runner. CI holds no secrets, so a cheaper third-party runner
+    # is safe here too.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The *.integration and *.rls tests run against a fresh, migrated and
+    # seeded Postgres. The app role is a non-owner, so row-level security
+    # applies.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: myapp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+
+      - name: Biome
+        run: pnpm exec biome ci . --error-on-warnings
+
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: pnpm typecheck
+
+      # Unused files, dependencies and exports (knip.jsonc).
+      - name: Dead code
+        if: ${{ !cancelled() }}
+        run: pnpm knip
+
+      # From here on a step runs only when every step before it passed.
+      - name: Build
+        run: pnpm build
+
+      # A pull request is judged against main's last build, so it fails only
+      # for growth it caused (D-20261129-bundle-budget). Main saves its sizes;
+      # PR runs can read main's cache.
+      - name: Main's bundle sizes
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .bundle-sizes/main.json
+          key: bundle-sizes-${{ github.event.pull_request.base.sha }}
+          restore-keys: bundle-sizes-
+
+      - name: Bundle budget
+        run: >-
+          pnpm bundle:budget
+          ${{ github.event_name == 'pull_request' && '--against .bundle-sizes/main.json' || '--save .bundle-sizes/main.json' }}
+
+      - name: Save main's bundle sizes
+        if: ${{ github.event_name == 'push' && hashFiles('.bundle-sizes/main.json') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .bundle-sizes/main.json
+          key: bundle-sizes-${{ github.sha }}
+
+      - name: Test
+        run: pnpm test
+
+      - name: Test (Postgres)
+        env:
+          DATABASE_OWNER_URL: postgres://postgres:postgres@127.0.0.1:5432/myapp
+          DATABASE_URL: postgres://myapp_app:myapp_app@127.0.0.1:5432/myapp
+        run: |
+          pnpm db:migrate
+          pnpm db:app-role
+          pnpm db:seed
+          pnpm db:check
+          pnpm test:db
+
+  # Every Storybook story through axe (D-20261129-storybook-a11y-fails), beside
+  # the job above. It stops after the diff check unless the push touches the
+  # design system.
+  storybook-a11y:
+    name: Storybook accessibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Did the design system change?
+        id: changed
+        run: |
+          files=$(git diff --name-only HEAD^ HEAD 2>/dev/null || echo .storybook/)
+          if echo "$files" | grep -qE '^(src/components/|\.storybook/|src/styles|src/tools/storybook-a11y/|messages/|package\.json$|pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No design system files changed; Storybook not checked."
+          fi
+
+      - uses: ./.github/actions/setup
+        if: steps.changed.outputs.run == 'true'
+
+      - name: Build Storybook
+        if: steps.changed.outputs.run == 'true'
+        run: pnpm storybook:build
+
+      - name: Playwright version
+        id: playwright
+        if: steps.changed.outputs.run == 'true'
+        run: echo "version=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium
+        if: steps.changed.outputs.run == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      - name: Storybook accessibility
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          pnpm exec playwright install chromium
+          pnpm storybook:a11y

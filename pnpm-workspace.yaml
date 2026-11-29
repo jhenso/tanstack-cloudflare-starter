@@ -1,0 +1,11 @@
+allowBuilds:
+  esbuild: true
+  lightningcss: true
+  workerd: true
+
+# Security: floor for transitive dependencies with known advisories (drop an entry once nothing pulls the old version in).
+overrides:
+  "esbuild@<0.25.0": 0.25.12
+  "glob@>=9.0.0 <14.0.2": 14.0.6
+  "minimatch@>=7.0.0 <11.0.1": 11.0.9
+  "undici@>=7.0.0 <7.30.1": 7.30.1
