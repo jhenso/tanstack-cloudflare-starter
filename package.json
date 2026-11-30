@@ -66,7 +66,7 @@
 		"@cloudflare/vite-plugin": "^1.70.0",
 		"@cloudflare/workers-types": "^5.20261119.1",
 		"@inlang/paraglide-js": "3.2.2",
-		"@inlang/plugin-message-format": "4.6.0",
+		"@inlang/plugin-message-format": "4.6.2",
 		"@storybook/addon-a11y": "10.6.9",
 		"@storybook/react-vite": "10.6.9",
 		"@types/node": "^26.6.6",
