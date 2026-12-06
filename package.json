@@ -63,8 +63,8 @@
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.0",
 		"@biomejs/biome": "2.6.9",
-		"@cloudflare/vite-plugin": "^1.70.0",
-		"@cloudflare/workers-types": "^5.20261119.1",
+		"@cloudflare/vite-plugin": "^1.71.0",
+		"@cloudflare/workers-types": "^5.20261201.1",
 		"@inlang/paraglide-js": "3.2.2",
 		"@inlang/plugin-message-format": "4.6.2",
 		"@storybook/addon-a11y": "10.6.9",
@@ -82,6 +82,6 @@
 		"typescript": "^7.0.2",
 		"vite": "^8.3.8",
 		"vitest": "^5.1.1",
-		"wrangler": "^4.165.0"
+		"wrangler": "^4.170.0"
 	}
 }
